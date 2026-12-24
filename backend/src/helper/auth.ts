@@ -54,10 +54,18 @@ export function generateJWTRefreshToken(user: JWTUserPayload): JWTReturnType {
 }
 
 export const verifyJWTToken = (token: string): CustomJWTPayload => {
-  return jwt.verify(
-    token,
-    process.env.JWT_ACCESS_TOKEN_SECRET!,
-  ) as CustomJWTPayload;
+  const payload = jwt.verify(token, process.env.JWT_ACCESS_TOKEN_SECRET!);
+  if (
+    typeof payload === "string" ||
+    typeof payload.data !== "object" ||
+    payload.data === null ||
+    typeof payload.data.UserId !== "string" ||
+    typeof payload.data.Email !== "string"
+  ) {
+    throw new Error("Invalid access token payload");
+  }
+
+  return payload as CustomJWTPayload;
 };
 
 export const hashPasword = async (password: string): Promise<string> => {

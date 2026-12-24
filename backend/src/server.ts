@@ -1,10 +1,30 @@
 import express from "express";
+import cors from "cors";
 import { authRoute } from "./Router/authRoute.js";
 import dotenv from "dotenv";
 import cookieParser from "cookie-parser";
 
 dotenv.config();
+
+const allowedOrigins = new Set(
+  ["http://localhost:3000", process.env.CLIENT_URL].filter(Boolean),
+);
+
 export const app = express();
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.has(origin)) {
+        return callback(null, true);
+      }
+
+      return callback(new Error("Not allowed by CORS"));
+    },
+    credentials: true, // Required so browsers send/receive cookies
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+  }),
+);
 app.use(express.json());
 app.use(cookieParser());
 

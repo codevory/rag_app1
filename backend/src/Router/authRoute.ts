@@ -17,15 +17,35 @@ import generateJWTAccessToken, {
 } from "../helper/auth.js";
 
 export const authRoute = e.Router();
-authRoute.get(
-  "/login",
+const isProd = process.env.NODE_ENV === "production";
+const refreshTokenExpiry = "7d";
+const sessionTokenExpiry = "3d";
+const authCookieOptions = {
+  httpOnly: true,
+  secure: isProd,
+  sameSite: "lax" as const,
+  path: "/",
+};
+
+authRoute.use((_req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  next();
+});
+
+authRoute.post(
+  "/signin",
   sendLogs,
   async (req: AuthenticatedRequest, res: Response) => {
-    const { Username, Password } = req.body;
-    if (!Username || !Password) {
+    const { username, password } = req.body;
+    if (
+      typeof username !== "string" ||
+      typeof password !== "string" ||
+      !username.trim() ||
+      !password
+    ) {
       return res
-        .status(401)
-        .json({ error: "Username and Password are required" });
+        .status(400)
+        .json({ error: "username and password are required" });
     }
 
     const resp = await query<UserWithPassword>(
@@ -40,80 +60,89 @@ authRoute.get(
   FROM users 
   WHERE LOWER(username) = $1
   `,
-      [Username.toLowerCase().trim()],
+      [username.toLowerCase().trim()],
     );
 
     const user = resp.rows[0];
     if (!user) {
-      await verifyPasword("37373737737gdhjkj#74744044", "124sfsteh7");
-      return res.status(401).json({ error: "Invalid credentials " });
+      return res.status(401).json({ error: "Invalid username or password" });
     }
-    const isValid = await verifyPasword(user.PasswordHash, Password);
+    const isValid = await verifyPasword(user.PasswordHash, password);
     if (!isValid) {
-      return res.status(401).json({ error: "Invalid credentials " });
+      return res.status(401).json({ error: "Invalid username or password" });
     }
 
     const tokenRes = generateJWTAccessToken({
       data: { Email: user.Email, UserId: user.UserId },
-      expiry: "3d",
+      expiry: sessionTokenExpiry,
     });
 
-    if (tokenRes.err !== null) {
-      res.status(502).json({ error: "Server error to login " });
-      return;
+    if (tokenRes.err !== null || !tokenRes.token) {
+      return res.status(500).json({ error: "Could not create session" });
     }
 
-    const refreshTokenExpiry = "7d";
     const refreshTokenRes = generateJWTRefreshToken({
       data: { Email: user.Email, UserId: user.UserId },
       expiry: refreshTokenExpiry,
     });
 
-    if (refreshTokenRes.err !== null) {
-      res.status(502).json({ error: "server error to login " });
-      return;
+    if (refreshTokenRes.err !== null || !refreshTokenRes.token) {
+      return res.status(500).json({ error: "Could not create session" });
     }
 
-    const hashedRefreshToken = hashToken(refreshTokenRes.token ?? "null");
+    const hashedRefreshToken = hashToken(refreshTokenRes.token);
     await query(
       `INSERT INTO refresh_tokens (user_id, token_hash, expires_at)
      VALUES ($1, $2, NOW() + INTERVAL '7 days')`,
       [user.UserId, hashedRefreshToken],
     );
-
-    res.cookie("refreshToken", hashedRefreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "strict",
-      maxAge: Number(refreshTokenExpiry[0]) * 60 * 60 * 1000,
+    res.cookie("session", tokenRes.token, {
+      ...authCookieOptions,
+      maxAge: 3 * 24 * 60 * 60 * 1000,
     });
-
-    req.User = user;
-    return res.status(201).json({ token: tokenRes.token });
+    res.cookie("refreshToken", refreshTokenRes.token, {
+      ...authCookieOptions,
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+    return res.status(200).json({ message: "Signed in" });
   },
 );
 
 authRoute.post("/signup", sendLogs, async (req, res) => {
-  let { Username, Email, Password } = req.body;
-  if (!Username || !Password || !Email) {
+  let { username, email, password } = req.body;
+  if (
+    typeof username !== "string" ||
+    typeof email !== "string" ||
+    typeof password !== "string" ||
+    !/^[a-zA-Z0-9_]{3,15}$/.test(username.trim()) ||
+    email.trim().length > 255 ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ||
+    password.length < 8 ||
+    password.length > 128
+  ) {
     return res
-      .status(401)
-      .json({ error: "Username, Password and Email are required" });
+      .status(400)
+      .json({
+        error: "Enter a valid username, email, and password (8-128 characters)",
+      });
   }
 
   try {
-    Username = Username.toLowerCase().trim();
-    Email = Email.toLowerCase().trim();
-    Password = await hashPasword(Password);
+    username = username.toLowerCase().trim();
+    email = email.toLowerCase().trim();
+    password = await hashPasword(password);
 
-    const resp = await query<UserWithPassword>(
+    const resp = await query<User>(
       `
       INSERT INTO users(id,email,username,password_hash,created_at,updated_at)
-      VALUES(gen_random_uuid(),$1,$2, $3, Now(), Now())`,
-      [Email, Username, Password],
+      VALUES(gen_random_uuid(),$1,$2, $3, Now(), Now())
+      RETURNING id AS "UserId", email AS "Email", username AS "Username",
+                created_at AS "CreatedAt", updated_at AS "UpdatedAt"`,
+      [email, username, password],
     );
 
-    return res.status(201).json({ user: resp.rows[0] });
+    const user = resp.rows[0];
+    return res.status(201).json({ user });
   } catch (err: unknown) {
     // Check if PostgreSQL threw a unique constraint violation (23505)
     if (isPostgresError(err) && err.code === "23505") {
@@ -121,67 +150,83 @@ authRoute.post("/signup", sendLogs, async (req, res) => {
         err.constraint === "users_username_lower_idx" ||
         err.constraint === "users_username_key"
       ) {
-        res.status(409).json({ error: "Username is already taken" });
-        return;
+        return res.status(409).json({ error: "username is already taken" });
       }
 
       if (
         err.constraint === "users_email_key" ||
         err.constraint === "users_email_lower_idx"
       ) {
-        res.status(409).json({ error: "Email is already registered" });
-        return;
+        return res.status(409).json({ error: "email is already registered" });
       }
 
-      res.status(409).json({ error: "Account already exists" });
-      return;
+      return res.status(409).json({ error: "Account already exists" });
     }
 
     console.error("Signup error:", err);
-    res.status(500).json({ error: "Internal server error" });
+    return res.status(500).json({ error: "Internal server error" });
   }
 });
 
-authRoute.get("/logout", sendLogs, authenticateJwt, async (req, res) => {
-  const refreshToken = req.cookies?.refreshToken;
-  if (!refreshToken) {
-    return res.status(402).json({ error: "Missing refresh Token" });
+authRoute.get("/me", authenticateJwt, async (req: AuthenticatedRequest, res) => {
+  if (!req.UserId) {
+    return res.status(401).json({ error: "Invalid session" });
   }
 
-  const hashedToken = hashToken(refreshToken);
-  await query(`DELETE FROM refresh_tokens WHERE token_hash = $1`, [
-    hashedToken,
-  ]);
+  const result = await query(
+    `SELECT id AS "id", username AS "username", email AS "email",
+            created_at AS "createdAt", updated_at AS "updatedAt"
+     FROM users WHERE id = $1`,
+    [req.UserId],
+  );
+  const user = result.rows[0];
+  if (!user) {
+    return res.status(401).json({ error: "Invalid session" });
+  }
 
-  res.clearCookie("refreshToken");
+  return res.json({ user });
+});
+
+authRoute.post("/logout", sendLogs, async (req, res) => {
+  const refreshToken = req.cookies?.refreshToken;
+  if (refreshToken) {
+    await query(`DELETE FROM refresh_tokens WHERE token_hash = $1`, [
+      hashToken(refreshToken),
+    ]);
+  }
+
+  res.clearCookie("session", authCookieOptions);
+  res.clearCookie("refreshToken", authCookieOptions);
   return res.sendStatus(204);
 });
 
-authRoute.get("/refresh", sendLogs, authenticateJwt, async (req, res) => {
-  const hashed = req.cookies?.refreshToken;
+authRoute.post("/refresh", sendLogs, async (req, res) => {
+  const refreshToken = req.cookies?.refreshToken;
 
-  if (!hashed)
-    return res.status(402).json({ error: "missing refreshToken cookie" });
+  if (!refreshToken) {
+    return res.status(401).json({ error: "Refresh token missing" });
+  }
 
-  // 1. Look up token + user in one JOIN query and ensure it hasn't expired
+  // Consume a refresh token once, so concurrent refreshes cannot replay it.
   const result = await query(
-    `SELECT rt.token_id, u.user_id, u.username, u.email, u.created_at, u.updated_at
-     FROM refresh_tokens rt
-     JOIN users u ON rt.user_id = u.user_id
-     WHERE rt.token_hash = $1 AND rt.expires_at > NOW()`,
-    [hashed],
+    `WITH consumed AS (
+       DELETE FROM refresh_tokens
+       WHERE token_hash = $1 AND expires_at > NOW()
+       RETURNING user_id
+     )
+     SELECT u.id AS "UserId", u.username AS "Username", u.email AS "Email",
+            u.created_at AS "CreatedAt", u.updated_at AS "UpdatedAt"
+     FROM consumed c JOIN users u ON u.id = c.user_id`,
+    [hashToken(refreshToken)],
   );
 
   const row = result.rows[0];
   if (!row) {
-    res.status(403).json({ error: "Invalid or expired refresh token" });
-    return;
+    res.clearCookie("session", authCookieOptions);
+    res.clearCookie("refreshToken", authCookieOptions);
+    return res.status(401).json({ error: "Invalid or expired refresh token" });
   }
 
-  // 2. Delete the old refresh token (Token Rotation: prevents replay attacks!)
-  await query("DELETE FROM refresh_tokens WHERE token_id = $1", [row.TokenId]);
-
-  // 3. Issue a brand-new Access Token + rotated Refresh Token
   const user: User = {
     UserId: row.UserId,
     Username: row.Username,
@@ -190,24 +235,42 @@ authRoute.get("/refresh", sendLogs, authenticateJwt, async (req, res) => {
     UpdatedAt: row.UpdatedAt,
   };
 
-  const refreshTokenExpiry = "7d";
-  const refreshToken = generateJWTRefreshToken({
+  const accessToken = generateJWTAccessToken({
+    data: { Email: user.Email, UserId: user.UserId },
+    expiry: sessionTokenExpiry,
+  });
+  const rotatedRefreshToken = generateJWTRefreshToken({
     data: user,
     expiry: refreshTokenExpiry,
   });
-  if (refreshToken.err !== null) {
-    return res
-      .status(500)
-      .json({ error: "failed to create refresh Token on server" });
+  if (
+    accessToken.err !== null ||
+    !accessToken.token ||
+    rotatedRefreshToken.err !== null ||
+    !rotatedRefreshToken.token
+  ) {
+    return res.status(500).json({ error: "Could not refresh session" });
   }
 
-  const token = hashToken(refreshToken.token ?? "null");
-  res.cookie("refreshToken", token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "strict",
-    maxAge: Number(refreshTokenExpiry[0]) * 60 * 60 * 1000,
+  await query(
+    `INSERT INTO refresh_tokens (user_id, token_hash, expires_at)
+     VALUES ($1, $2, NOW() + INTERVAL '7 days')`,
+    [user.UserId, hashToken(rotatedRefreshToken.token)],
+  );
+  res.cookie("session", accessToken.token, {
+    ...authCookieOptions,
+    maxAge: 3 * 24 * 60 * 60 * 1000,
+  });
+  res.cookie("refreshToken", rotatedRefreshToken.token, {
+    ...authCookieOptions,
+    maxAge: 7 * 24 * 60 * 60 * 1000,
   });
 
-  res.sendStatus(201);
+  return res.json({
+    user: {
+      id: user.UserId,
+      username: user.Username,
+      email: user.Email,
+    },
+  });
 });

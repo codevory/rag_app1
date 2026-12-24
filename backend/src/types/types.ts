@@ -13,9 +13,10 @@ export interface UserWithPassword extends User {
 }
 
 export interface CustomJWTPayload extends JwtPayload {
-  User: User;
+  data: Pick<User, "Email" | "UserId">;
 }
 
 export interface AuthenticatedRequest extends Request {
   User?: User;
+  UserId?: string;
 }

@@ -7,16 +7,18 @@ export default function authenticateJwt(
   res: Response,
   next: NextFunction,
 ) {
-  const token = req.headers.authorization?.split(" ")[1];
+  const authorization = req.headers.authorization;
+  const bearerToken = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
+  const token = req.cookies?.session || bearerToken;
   if (!token) {
     return res.status(401).json({ error: "Access token missing" });
   }
 
   try {
     const decoded = verifyJWTToken(token);
-    req.User = decoded.User;
+    req.UserId = decoded.data.UserId;
     next();
-  } catch (err: any) {
+  } catch {
     res.status(401).json({ error: "Invalid token" });
     return;
   }
