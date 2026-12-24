@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  /* Brand & Status Accents */
+  --accent-amber: #d97706;     /* Warnings, primary CTAs */
+  --accent-emerald: #059669;   /* Route Open / Safe */
+  --accent-rose: #e11d48;      /* Roadblocks / Critical */
+
+  /* Light Theme Surfaces */
+  --bg-primary: #f8fafc;       /* slate-50 */
+  --bg-surface: #ffffff;
+  --bg-elevated: #f1f5f9;      /* slate-100 */
+  --text-primary: #0f172a;     /* slate-900 */
+  --text-secondary: #475569;   /* slate-600 */
+  --border-subtle: #e2e8f0;    /* slate-200 */
+}
+
+.dark {
+  /* Brand & Status Accents (brighter for dark contrast) */
+  --accent-amber: #f59e0b;
+  --accent-emerald: #10b981;
+  --accent-rose: #f43f5e;
+
+  /* Dark Theme Surfaces (Control-room aesthetic) */
+  --bg-primary: #020617;       /* slate-950 */
+  --bg-surface: #0f172a;       /* slate-900 */
+  --bg-elevated: #1e293b;      /* slate-800 */
+  --text-primary: #f8fafc;     /* slate-50 */
+  --text-secondary: #94a3b8;   /* slate-400 */
+  --border-subtle: #1e293b;    /* slate-800 */
+}
+
+@theme inline {
+  --color-background: var(--bg-primary);
+  --color-surface: var(--bg-surface);
+  --color-elevated: var(--bg-elevated);
+  --color-foreground: var(--text-primary);
+  --color-muted: var(--text-secondary);
+  --color-border: var(--border-subtle);
+  --color-amber-brand: var(--accent-amber);
+  --color-emerald-brand: var(--accent-emerald);
+  --color-rose-brand: var(--accent-rose);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
