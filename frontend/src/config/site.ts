@@ -8,6 +8,8 @@ export const siteConfig = {
     { label: "Sectors", href: "/#sectors" },
     { label: "Features", href: "/#features" },
     { label: "Helplines", href: "/#helplines" },
+    { label: "Dashboard", href: "/dashboard" },
+    { label: "Navigate", href: "/navigate" },
   ],
   helplines: [
     { name: "TCU Jammu", number: "0191-2459048" },
