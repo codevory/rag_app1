@@ -1,6 +1,6 @@
 import { NextFunction, Response } from "express";
-import { AuthenticatedRequest } from "../types/types.ts";
-import { verifyJWTToken } from "../helper/auth.ts";
+import { AuthenticatedRequest } from "../types/types.js";
+import { verifyJWTToken } from "../helper/auth.js";
 
 export default function authenticateJwt(
   req: AuthenticatedRequest,

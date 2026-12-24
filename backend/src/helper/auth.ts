@@ -1,5 +1,5 @@
 import jwt from "jsonwebtoken";
-import { CustomJWTPayload, User } from "../types/types.ts";
+import { CustomJWTPayload, User } from "../types/types.js";
 import { hash, verify } from "@node-rs/argon2";
 import { DatabaseError } from "pg";
 import crypto from "node:crypto";

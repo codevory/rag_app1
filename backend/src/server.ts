@@ -1,5 +1,5 @@
 import express from "express";
-import { authRoute } from "./Router/authRoute.ts";
+import { authRoute } from "./Router/authRoute.js";
 import dotenv from "dotenv";
 import cookieParser from "cookie-parser";
 

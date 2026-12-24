@@ -1,20 +1,20 @@
 import { Response } from "express";
 import e from "express";
-import { sendLogs } from "../middleware/appLogger.ts";
-import authenticateJwt from "../middleware/authenticateJwt.ts";
+import { sendLogs } from "../middleware/appLogger.js";
+import authenticateJwt from "../middleware/authenticateJwt.js";
 import {
   AuthenticatedRequest,
   UserWithPassword,
   User,
-} from "../types/types.ts";
-import { query } from "../db/db.ts";
+} from "../types/types.js";
+import { query } from "../db/db.js";
 import generateJWTAccessToken, {
   generateJWTRefreshToken,
   hashPasword,
   hashToken,
   isPostgresError,
   verifyPasword,
-} from "../helper/auth.ts";
+} from "../helper/auth.js";
 
 export const authRoute = e.Router();
 authRoute.get(

@@ -5,7 +5,7 @@
     "lib": ["ES2022"],
     "module": "nodenext",
 
-    /* Modules (Standard CommonJS setup for Express/Node) */
+    /* Node.js ESM build output */
     "rootDir": "./src",
     "outDir": "./dist",
 
@@ -13,9 +13,7 @@
     "moduleResolution": "NodeNext",
     "forceConsistentCasingInFileNames": true,
     "strict": true,
-    "skipLibCheck": true,
-    "noEmit": true,
-    "allowImportingTsExtensions": true
+    "skipLibCheck": true
   },
   "include": ["src/**/*"],
   "exclude": ["node_modules", "dist"]
