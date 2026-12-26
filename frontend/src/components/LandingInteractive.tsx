@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -14,90 +15,76 @@ import {
   Navigation,
 } from "lucide-react";
 import { siteConfig } from "../config/site";
+import { useRouteStatus } from "./RouteStatusProvider";
+import { ReportTimestamp } from "./ReportTimestamp";
+import type { StatusVariant } from "../app/navigate/action";
 
 type Sector = {
   id: string;
   name: string;
   range: string;
-  status: "OPEN" | "CAUTION" | "BLOCKED";
-  summary: string;
-  weather: string;
-  advisory: string;
-  updatedAt: string;
+  startKm: number;
+  endKm: number;
 };
 
 const SECTORS: Sector[] = [
   {
     id: "udhampur-chenani",
     name: "Udhampur – Chenani",
-    range: "KM 68 – 92",
-    status: "OPEN",
-    summary:
-      "Smooth traffic flow in both directions. Clear visibility through Chenani-Nashri tunnel.",
-    weather: "14°C • Clear",
-    advisory:
-      "Normal travel expected. Keep headlights on inside tunnel approaches.",
-    updatedAt: "2 mins ago",
+    range: "KM 65 – 90",
+    startKm: 65,
+    endKm: 90,
   },
   {
     id: "ramban-banihal",
     name: "Ramban – Banihal",
-    range: "KM 118 – 156",
-    status: "CAUTION",
-    summary:
-      "Single-lane movement near Mehar and Kishtwari Pather due to intermittent shooting stones.",
-    weather: "9°C • Light Rain",
-    advisory:
-      "Avoid night travel if possible. Expect 30–45 min delays at single-lane stretches.",
-    updatedAt: "4 mins ago",
+    range: "KM 145 – 185",
+    startKm: 145,
+    endKm: 185,
   },
   {
     id: "banihal-qazigund",
     name: "Banihal – Qazigund",
-    range: "KM 156 – 176",
-    status: "OPEN",
-    summary:
-      "Navyug Tunnel open for both LMVs and HMVs. Surface roads wet near Qazigund exit.",
-    weather: "6°C • Overcast",
-    advisory: "Maintain safe braking distance on wet asphalt.",
-    updatedAt: "6 mins ago",
+    range: "KM 185 – 205",
+    startKm: 185,
+    endKm: 205,
   },
 ];
 
-const STATUS_STYLES = {
+const STATUS_STYLES: Record<
+  StatusVariant,
+  { badge: string; dot: string; label: string }
+> = {
   OPEN: {
     badge: "bg-emerald-brand/15 text-emerald-brand border-emerald-brand/30",
     dot: "bg-emerald-brand",
     label: "OPEN",
   },
-  CAUTION: {
+  SLOW: {
     badge: "bg-amber-brand/15 text-amber-brand border-amber-brand/30",
     dot: "bg-amber-brand",
-    label: "CAUTION",
+    label: "SLOW",
   },
-  BLOCKED: {
+  ONE_WAY: {
+    badge: "bg-orange-500/15 text-orange-400 border-orange-500/30",
+    dot: "bg-orange-500",
+    label: "ONE WAY",
+  },
+  CLOSED: {
     badge: "bg-rose-brand/15 text-rose-brand border-rose-brand/30",
     dot: "bg-rose-brand",
-    label: "BLOCKED",
+    label: "CLOSED",
+  },
+  UNKNOWN: {
+    badge: "bg-elevated text-muted border-border",
+    dot: "bg-muted",
+    label: "UNVERIFIED",
   },
 };
 
 export function LiveCorridorPreview() {
-  const [refreshing, setRefreshing] = useState(false);
-  const [lastSync, setLastSync] = useState("Just now");
-
-  function handleRefresh() {
-    setRefreshing(true);
-    setTimeout(() => {
-      setRefreshing(false);
-      setLastSync(
-        new Date().toLocaleTimeString("en-IN", {
-          hour: "2-digit",
-          minute: "2-digit",
-        }),
-      );
-    }, 600);
-  }
+  const { data, error, loading, refresh } = useRouteStatus();
+  const style = STATUS_STYLES[data?.overall_status ?? "UNKNOWN"];
 
   return (
     <div
@@ -112,59 +99,91 @@ export function LiveCorridorPreview() {
           </h2>
         </div>
         <button
-          onClick={handleRefresh}
+          onClick={refresh}
+          disabled={loading}
           className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-elevated px-2.5 py-1 text-xs font-medium text-muted transition hover:text-foreground"
         >
           <RefreshCw
-            className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
+            className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
           />
-          {lastSync}
+          {loading ? "Loading" : "Refresh"}
         </button>
       </div>
 
       <div className="space-y-3">
-        {SECTORS.map((sector) => {
-          const style = STATUS_STYLES[sector.status];
-          return (
-            <div
-              key={sector.id}
-              className="flex flex-col justify-between gap-2 rounded-xl border border-border bg-background/60 p-3.5 sm:flex-row sm:items-center"
-            >
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold text-foreground">
-                    {sector.name}
-                  </span>
-                  <span className="text-xs text-muted">({sector.range})</span>
-                </div>
-                <p className="mt-0.5 text-xs text-muted">{sector.weather}</p>
-              </div>
-              <span
-                className={`inline-flex w-fit items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${style.badge}`}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background/60 p-3.5">
+          <span className="font-semibold text-foreground">
+            NH-44 · Jammu to Srinagar
+          </span>
+          <span
+            className={`inline-flex w-fit items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${style.badge}`}
+          >
+            <span className={`h-1.5 w-1.5 rounded-full ${style.dot}`} />
+            {style.label}
+          </span>
+        </div>
+        {loading && (
+          <p className="rounded-xl border border-border bg-background/60 p-3.5 text-sm text-muted">
+            Fetching the latest verified corridor report…
+          </p>
+        )}
+        {error && (
+          <div
+            role="status"
+            className="rounded-xl border border-amber-brand/30 bg-amber-brand/10 p-3.5 text-sm text-foreground"
+          >
+            <p>{error}</p>
+            {error.startsWith("Sign in") && (
+              <Link
+                href="/login"
+                className="mt-2 inline-block font-semibold text-amber-brand hover:underline"
               >
-                <span className={`h-1.5 w-1.5 rounded-full ${style.dot}`} />
-                {style.label}
+                Sign in to view live status
+              </Link>
+            )}
+          </div>
+        )}
+        {data && (
+          <>
+            <p className="text-sm leading-relaxed text-muted">{data.summary}</p>
+            <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted">
+              <span>
+                Weather: {data.advisory.weather_summary || "Not reported"}
+              </span>
+              <span>
+                {data.alerts.length}{" "}
+                {data.alerts.length === 1 ? "active alert" : "active alerts"}
               </span>
             </div>
-          );
-        })}
+            <ReportTimestamp
+              timestamp={data.snapshot_saved_at}
+              className="mt-2 text-xs text-muted"
+            />
+          </>
+        )}
       </div>
 
-      <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-amber-brand/30 bg-amber-brand/10 p-3 text-xs text-foreground">
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-brand" />
-        <p>
-          <strong>Sample Advisory:</strong> Light rain reported in Ramban
-          district. Check TCU Ramban before leaving for night travel.
-        </p>
-      </div>
+      {data?.advisory.advisory_note && (
+        <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-amber-brand/30 bg-amber-brand/10 p-3 text-xs text-foreground">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-brand" />
+          <p>{data.advisory.advisory_note}</p>
+        </div>
+      )}
     </div>
   );
 }
 
 export function SectorExplorer() {
   const [activeId, setActiveId] = useState(SECTORS[1].id);
+  const { data, loading, error } = useRouteStatus();
   const activeSector = SECTORS.find((s) => s.id === activeId) ?? SECTORS[0];
-  const style = STATUS_STYLES[activeSector.status];
+  const style = STATUS_STYLES[data?.overall_status ?? "UNKNOWN"];
+  const alerts =
+    data?.alerts.filter(
+      (alert) =>
+        alert.start_km <= activeSector.endKm &&
+        alert.end_km >= activeSector.startKm,
+    ) ?? [];
 
   return (
     <section
@@ -224,7 +243,11 @@ export function SectorExplorer() {
               <Navigation className="h-3.5 w-3.5 text-amber-brand" />
               Road Condition
             </div>
-            <p className="text-sm text-foreground">{activeSector.summary}</p>
+            <p className="text-sm text-foreground">
+              {loading
+                ? "Loading latest corridor report…"
+                : (data?.summary ?? error ?? "No route report is available.")}
+            </p>
           </div>
 
           <div className="rounded-xl border border-border bg-background/50 p-4">
@@ -233,9 +256,11 @@ export function SectorExplorer() {
               Weather & Visibility
             </div>
             <p className="text-sm font-medium text-foreground">
-              {activeSector.weather}
+              {data?.advisory.weather_summary ?? "No current weather report"}
             </p>
-            <p className="mt-1 text-xs text-muted">{activeSector.advisory}</p>
+            <p className="mt-1 text-xs text-muted">
+              Live corridor weather report for this route.
+            </p>
           </div>
 
           <div className="rounded-xl border border-border bg-background/50 p-4">
@@ -243,13 +268,39 @@ export function SectorExplorer() {
               <Clock className="h-3.5 w-3.5 text-amber-brand" />
               Last Checked
             </div>
-            <p className="text-sm font-medium text-foreground">
-              {activeSector.updatedAt}
-            </p>
+            <ReportTimestamp
+              timestamp={data?.snapshot_saved_at}
+              className="text-sm font-medium text-foreground"
+            />
             <p className="mt-1 text-xs text-muted">
-              Verify with official TCU before departure.
+              {data?.advisory.advisory_note ||
+                "Verify with the official TCU before departure."}
             </p>
           </div>
+        </div>
+
+        <div className="mt-4 rounded-xl border border-border bg-background/50 p-4">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
+            Alerts for {activeSector.name} ({activeSector.range})
+          </p>
+          {alerts.length > 0 ? (
+            <ul className="space-y-2">
+              {alerts.map((alert) => (
+                <li key={alert.id} className="text-sm text-foreground">
+                  <span className="font-semibold text-amber-brand">
+                    {alert.severity}: {alert.title}
+                  </span>
+                  <p className="mt-0.5 text-muted">{alert.description}</p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted">
+              {loading
+                ? "Checking alerts…"
+                : "No alerts reported on this stretch."}
+            </p>
+          )}
         </div>
       </div>
     </section>
