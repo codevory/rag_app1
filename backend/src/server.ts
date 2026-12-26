@@ -3,6 +3,7 @@ import cors from "cors";
 import { authRoute } from "./Router/authRoute.js";
 import dotenv from "dotenv";
 import cookieParser from "cookie-parser";
+import { navigationRoute } from "./Router/navigationRoute.js";
 
 dotenv.config();
 
@@ -33,6 +34,7 @@ app.use("/hello", async (req, res) => {
   return res.json({ message: "Hello iam alive", status: 200 });
 });
 app.use("/auth", authRoute);
+app.use("/routes", navigationRoute);
 app.use("/", async (req, res) => {
   console.log("req received for / route \n");
   return res.json({ message: "Welcome to rag application", status: 200 });
