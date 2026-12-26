@@ -1,15 +1,42 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, X, ShieldAlert } from "lucide-react";
 import { siteConfig } from "../config/site";
 import { ThemeToggle } from "./ThemeToggle";
+import { logoutAction } from "../app/login/actions";
+
+type AuthStatus = "checking" | "signed-in" | "signed-out" | "unavailable";
 
 export function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [authStatus, setAuthStatus] = useState<AuthStatus>("checking");
+  const [authCheck, setAuthCheck] = useState(0);
   const pathname = usePathname();
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    fetch("/api/auth/me", {
+      cache: "no-store",
+      credentials: "same-origin",
+      signal: controller.signal,
+    })
+      .then((response) => {
+        if (!controller.signal.aborted) {
+          setAuthStatus(response.ok ? "signed-in" : "signed-out");
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setAuthStatus("unavailable");
+        }
+      });
+
+    return () => controller.abort();
+  }, [pathname, authCheck]);
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-border bg-background/80 backdrop-blur-md">
@@ -48,12 +75,35 @@ export function Navbar() {
         {/* Right Actions (Desktop) */}
         <div className="hidden items-center gap-3 md:flex">
           <ThemeToggle />
-          <Link
-            href="/login"
-            className="rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-foreground transition hover:bg-elevated"
-          >
-            Sign in
-          </Link>
+          {authStatus === "signed-in" ? (
+            <form action={logoutAction}>
+              <button
+                type="submit"
+                className="rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-foreground transition hover:bg-elevated"
+              >
+                Sign out
+              </button>
+            </form>
+          ) : authStatus === "unavailable" ? (
+            <button
+              type="button"
+              onClick={() => {
+                setAuthStatus("checking");
+                setAuthCheck((current) => current + 1);
+              }}
+              className="rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-foreground transition hover:bg-elevated"
+            >
+              Retry session
+            </button>
+          ) : (
+            <Link
+              href="/login"
+              aria-disabled={authStatus === "checking"}
+              className="rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-foreground transition hover:bg-elevated"
+            >
+              {authStatus === "checking" ? "Checking…" : "Sign in"}
+            </Link>
+          )}
           <Link
             href="/#alerts"
             className="rounded-lg bg-amber-brand px-4 py-2 text-sm font-semibold text-slate-950 transition hover:opacity-90"
@@ -95,13 +145,36 @@ export function Navbar() {
             ))}
           </nav>
           <div className="mt-4 flex flex-col gap-2 border-t border-border pt-4">
-            <Link
-              href="/login"
-              onClick={() => setMobileOpen(false)}
-              className="w-full rounded-lg border border-border bg-background py-2.5 text-center text-sm font-medium text-foreground"
-            >
-              Sign in
-            </Link>
+            {authStatus === "signed-in" ? (
+              <form action={logoutAction}>
+                <button
+                  type="submit"
+                  onClick={() => setMobileOpen(false)}
+                  className="w-full rounded-lg border border-border bg-background py-2.5 text-center text-sm font-medium text-foreground"
+                >
+                  Sign out
+                </button>
+              </form>
+            ) : authStatus === "unavailable" ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthStatus("checking");
+                  setAuthCheck((current) => current + 1);
+                }}
+                className="w-full rounded-lg border border-border bg-background py-2.5 text-center text-sm font-medium text-foreground"
+              >
+                Retry session
+              </button>
+            ) : (
+              <Link
+                href="/login"
+                onClick={() => setMobileOpen(false)}
+                className="w-full rounded-lg border border-border bg-background py-2.5 text-center text-sm font-medium text-foreground"
+              >
+                {authStatus === "checking" ? "Checking session…" : "Sign in"}
+              </Link>
+            )}
             <Link
               href="/#alerts"
               onClick={() => setMobileOpen(false)}

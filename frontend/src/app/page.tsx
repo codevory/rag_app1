@@ -13,6 +13,7 @@ import {
   LiveCorridorPreview,
   SectorExplorer,
 } from "../components/LandingInteractive";
+import { RouteStatusProvider } from "../components/RouteStatusProvider";
 
 const FEATURES = [
   {
@@ -49,6 +50,7 @@ const FEATURES = [
 
 export default function HomePage() {
   return (
+    <RouteStatusProvider>
     <div className="bg-background text-foreground">
       {/* Hero Section */}
       <section className="mx-auto max-w-7xl px-4 pb-16 pt-12 sm:px-6 sm:pt-20 lg:px-8">
@@ -132,5 +134,6 @@ export default function HomePage() {
       {/* Alert Signup CTA */}
       <AlertSignupForm />
     </div>
+    </RouteStatusProvider>
   );
 }
